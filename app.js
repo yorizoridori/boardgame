@@ -1,7 +1,7 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { SUPABASE_URL, SUPABASE_KEY, APP_NAME } from './config.js?v=3';
 import { createSudoku } from './sudoku.js?v=2';
-import { createSlither } from './slither.js?v=1';
+import { createSlither } from './slither.js?v=2';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const app = document.getElementById('app');

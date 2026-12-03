@@ -115,6 +115,7 @@ export function createSlither({ app, page, sb, S }) {
         </div>
         <span class="muted small center">한 번 누르면 선 · 두 번 ✕ · 세 번 지우기</span>
       </div>` });
+    if (solved()) return finish();   // 다 풀어 둔 판을 다시 열었을 때
     render();
   }
 
@@ -172,7 +173,7 @@ export function createSlither({ app, page, sb, S }) {
       G.edges[i] = (prev + 1) % 3;
       G.hist.push([i, prev]); if (G.hist.length > 300) G.hist.shift();
       save();
-      if (G.edges[i] === 1 && solved()) return finish();
+      if (solved()) return finish();   // 선을 긋든 ✕·지우기를 하든 매번 확인
       return render();
     }
     if (a === 'level') { level = el.dataset.lv; document.querySelectorAll('[data-sl="level"]').forEach((b) => { const on = b.dataset.lv === level; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); return; }
@@ -183,7 +184,7 @@ export function createSlither({ app, page, sb, S }) {
       return;
     }
     if (a === 'resume') { location.hash = '#/slither/play'; return; }
-    if (a === 'undo') { const h = G?.hist.pop(); if (h) { G.edges[h[0]] = h[1]; save(); render(); } return; }
+    if (a === 'undo') { const h = G?.hist.pop(); if (h) { G.edges[h[0]] = h[1]; save(); if (solved()) return finish(); render(); } return; }
     if (a === 'reset') { if (!confirm('그린 선을 전부 지울까요? (시간은 계속 흘러요)')) return; G.edges.fill(0); G.hist = []; save(); render(); return; }
     if (a === 'quit') { save(); location.hash = '#/slither'; }
   });
