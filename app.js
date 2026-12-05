@@ -1,4 +1,5 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+// supabase-js 2.120.0 을 web 폴더에 같이 둠 (esm.sh 에서 조각 파일 여러 개를 받느라 느렸음)
+const { createClient } = window.supabase;
 import { SUPABASE_URL, SUPABASE_KEY, APP_NAME } from './config.js?v=3';
 import { createSudoku } from './sudoku.js?v=2';
 import { createSlither } from './slither.js?v=2';
@@ -150,13 +151,20 @@ function loading() { app.innerHTML = '<div class="wrap"><p class="empty" style="
 
 // ======================= 데이터 =======================
 async function loadMe() {
-  const { data: { user } } = await sb.auth.getUser();
+  S.membersAt = 0;   // 내 정보가 바뀌었을 수 있으니 멤버 목록도 다음에 새로 받기
+  const { data: { session } } = await sb.auth.getSession();   // getUser()는 서버를 한 번 더 다녀와서 느림
+  const user = session?.user;
   if (!user) { S.me = null; return; }
   S.me = must(await sb.from('members').select('*').eq('user_id', user.id).maybeSingle());
 }
+// 멤버 목록은 화면 옮길 때마다 기다리지 않음: 1분 안이면 그대로 쓰고, 오래됐으면 뒤에서 조용히 새로 받기
 async function loadMembers() {
-  const rows = must(await sb.from('members').select('id,nickname,color,is_admin,groups,created_at,last_seen_at').order('nickname'));
-  S.members = new Map(rows.map((r) => [r.id, r]));
+  const fresh = S.membersAt && Date.now() - S.membersAt < 60000;
+  if (fresh) return;
+  const p = sb.from('members').select('id,nickname,color,is_admin,groups,created_at,last_seen_at').order('nickname').then(must)
+    .then((rows) => { S.members = new Map(rows.map((r) => [r.id, r])); S.membersAt = Date.now(); });
+  if (S.membersAt) { p.catch(console.error); return; }
+  await p;
 }
 
 // ======================= 라우터 =======================
@@ -1046,7 +1054,9 @@ async function boot() {
       const { error } = await sb.auth.signInAnonymously();
       if (error) throw error;
     }
+    const members = loadMembers().catch(() => {});   // 내 정보와 멤버 목록을 동시에 받기
     await loadMe();
+    if (S.me) await members;
     if (S.me) sb.from('members').update({ last_seen_at: new Date().toISOString() }).eq('id', S.me.id).then(() => {});
     await route(true);
   } catch (err) {

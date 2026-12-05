@@ -8,14 +8,20 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="보드게임">
 <meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>보드게임 모임</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://voidxabibiseggdwpeih.supabase.co" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Black+Han+Sans&display=swap">
 <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="app"><div class="wrap"><p class="empty" style="padding-top:40vh">불러오는 중…</p></div></div>
-<script type="module" src="app.js?v=7"></script>
+<script defer src="supabase.min.js?v=2.120.0"></script>
+<script type="module" src="app.js?v=8"></script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js'));</script>
 </body>
 </html>
