@@ -185,6 +185,7 @@ async function route(showLoading = true) {
       case 'new': return await viewMeetupForm(null);
       case 'edit': return await viewMeetupForm(parts[1]);
       case 'meetup': return await viewMeetup(parts[1]);
+      case 'past': return await viewPast();
       case 'record': return await viewRecord(q);
       case 'me': return await viewMember(S.me.id);
       case 'member': return await viewMember(parts[1]);
@@ -364,7 +365,8 @@ async function viewHome() {
     body: `
     ${next ? heroCard(next, '다음 모임', gs) :`<section class="card center" style="align-items:center"><p>다가오는 모임이 아직 없어요.</p><a class="btn primary" href="#/new">${icon('plus', 18)}모임 잡기</a></section>`}
     <section class="card"><div class="row between"><h2>이후 일정</h2><a href="#/new" class="small" style="font-weight:600;text-decoration:none">+ 모임 잡기</a></div>
-      ${rest.length ? `<div>${rest.map(meetupRow).join('')}</div>` : '<p class="empty">아직 잡힌 모임이 없어요</p>'}</section>
+      ${rest.length ? `<div>${rest.map(meetupRow).join('')}</div>` : '<p class="empty">아직 잡힌 모임이 없어요</p>'}
+      <a href="#/past" class="btn link sm">지난 모임 보기 ›</a></section>
     <section class="card"><div class="row between"><h2>최근 플레이</h2><a href="#/record" class="small" style="font-weight:600;text-decoration:none">+ 기록하기</a></div>
       ${plays.length ? `<div>${plays.map((p) => playRow(p)).join('')}</div>` : '<p class="empty">첫 기록을 남겨 보세요</p>'}</section>
     <section class="grid2">
@@ -456,7 +458,14 @@ function viewMeetupDone(m) {
 async function viewMeetup(id) {
   const m = must(await sb.from('meetups').select('*, rsvps(member_id,status), attendance(member_id, checked_by)').eq('id', id).maybeSingle());
   if (!m) throw new Error('모임을 찾을 수 없어요');
-  const gs = await gateStatus(id);
+  const past = isPastOrToday(m.starts_at);
+  const before = past && !isToday(m.starts_at);   // 어제 이전 모임
+  // 이 모임에 연결된 판 + 모임 연결 없이 같은 날 기록한 판
+  const [gs, dayPlays] = await Promise.all([
+    gateStatus(id),
+    past ? sb.from('plays').select('id, played_on, result_mode, recorded_by, game_id, game:games(id,name,genres), play_players(member_id,score,is_winner)')
+      .or(`meetup_id.eq.${id},and(meetup_id.is.null,played_on.eq.${ymd(new Date(m.starts_at))})`).order('created_at').then(must) : Promise.resolve([]),
+  ]);
   const canManage = m.host_id === S.me.id || S.me.is_admin;
   const mine = rsvpOf(m);
   const attSet = new Set(m.attendance.map((a) => a.member_id));
@@ -477,7 +486,7 @@ async function viewMeetup(id) {
     return `<div class="list-row">${meeple(colorOf(pid), 36)}<span class="grow title">${label}</span>${canManage && on ? '<span class="badge ok">출석</span>' : ''}${btn}</div>`;
   }).join('');
 
-  page({ title: '모임 상세', back: '#/', tab: 'home', body: `
+  page({ title: before ? '지난 모임' : '모임 상세', back: before ? '#/past' : '#/', tab: 'home', body: `
     ${m.canceled ? '<p class="notice"><b>취소된 모임이에요.</b></p>' : ''}
     <section class="card dark">
       <div class="row between"><span class="pill">${esc(KINDS[m.kind])}</span><span class="badge ${today ? 'new' : 'line'}" style="${today ? '' : 'color:#C9CDD6'}">${dday(m.starts_at)}</span></div>
@@ -492,7 +501,9 @@ async function viewMeetup(id) {
       ${m.note ? `<p class="info" style="background:var(--bg);color:var(--ink-2)">"${esc(m.note)}" <span class="muted">— ${esc(nameOf(m.host_id))}</span></p>` : ''}
       ${m.capacity ? `<span class="muted">정원 ${m.capacity}명 · 지금 ${goingIds.length}명</span>` : ''}
     </section>
-    ${m.canceled ? '' : `<section class="card"><h2>내 참석</h2>
+    ${past && !m.canceled ? `<section class="card"><div class="row between"><h2>이날 한 게임</h2><span class="small" style="color:var(--blue);font-weight:700">${dayPlays.length}판</span></div>
+      ${dayPlays.length ? `<div>${dayPlays.map((p) => playRow(p)).join('')}</div>` : '<p class="empty">아직 기록한 판이 없어요</p>'}</section>` : ''}
+    ${m.canceled || before ? '' : `<section class="card"><h2>내 참석</h2>
       <div class="grid2">
         <button class="btn ${mine === 'going' ? 'ink' : ''}" data-act="rsvp" data-id="${m.id}" data-status="going" aria-pressed="${mine === 'going'}">참석할게요</button>
         <button class="btn ${mine === 'not_going' ? 'ink' : ''}" data-act="rsvp" data-id="${m.id}" data-status="not_going" aria-pressed="${mine === 'not_going'}">이번엔 불참</button>
@@ -512,7 +523,41 @@ async function viewMeetup(id) {
       <span class="muted">불참 ${notGoing}명 · 미응답 ${noAnswer}명</span></section>
     ${isPastOrToday(m.starts_at) && !m.canceled ? `<a class="card dark row" href="#/record?meetup=${m.id}" style="text-decoration:none;flex-direction:row">
       <span class="gtile" style="background:var(--accent)">${icon('record', 22)}</span>
-      <div class="col grow"><b>오늘 한 게임 기록하기</b><span class="muted">출석한 ${attSet.size}명이 참가자로 미리 들어가 있어요</span></div>${icon('chevron', 20)}</a>` : ''}` });
+      <div class="col grow"><b>${before ? '이날' : '오늘'} 한 게임 기록하기</b><span class="muted">출석한 ${attSet.size}명이 참가자로 미리 들어가 있어요</span></div>${icon('chevron', 20)}</a>` : ''}` });
+}
+
+// ======================= 지난 모임 =======================
+async function viewPast() {
+  const meetups = must(await sb.from('meetups').select('id, kind, starts_at, place_name, host_id, games, attendance(member_id)')
+    .eq('canceled', false).lt('starts_at', startOfToday().toISOString()).order('starts_at', { ascending: false }).limit(60));
+  const oldest = meetups.length ? ymd(new Date(meetups[meetups.length - 1].starts_at)) : null;
+  const plays = oldest ? must(await sb.from('plays').select('meetup_id, played_on, game:games(name)').gte('played_on', oldest)) : [];
+  // 판 → 모임: 연결된 모임 우선, 없으면 같은 날 모임
+  const byDay = {};
+  meetups.forEach((m) => { const d = ymd(new Date(m.starts_at)); (byDay[d] = byDay[d] || []).push(m.id); });
+  const gamesOf = {};
+  plays.forEach((p) => {
+    const mid = p.meetup_id || (byDay[p.played_on] || [])[0];
+    if (!mid || !p.game?.name) return;
+    (gamesOf[mid] = gamesOf[mid] || []).push(p.game.name);
+  });
+  const row = (m) => {
+    const d = new Date(m.starts_at);
+    const names = [...new Set(gamesOf[m.id] || [])];
+    const n = (gamesOf[m.id] || []).length;
+    const games = names.length ? `${names.slice(0, 3).map(esc).join(', ')}${names.length > 3 ? ` 외 ${names.length - 3}` : ''} · ${n}판` : '기록 없음';
+    const went = m.attendance.some((a) => a.member_id === S.me.id);
+    return `<a class="list-row" href="#/meetup/${m.id}">
+      <div class="datebox"><span class="muted small">${d.getMonth() + 1}월</span><b>${d.getDate()}</b></div>
+      <div class="col grow"><span class="title">${esc(KINDS[m.kind])} · ${esc(m.place_name)}</span>
+        <span class="muted">출석 ${m.attendance.length}명 · ${games}</span></div>
+      ${went ? '<span class="badge ok">출석</span>' : ''}</a>`;
+  };
+  const years = {};
+  meetups.forEach((m) => { const y = new Date(m.starts_at).getFullYear(); (years[y] = years[y] || []).push(m); });
+  page({ title: '지난 모임', back: '#/', tab: 'home', body: meetups.length
+    ? Object.keys(years).sort((a, b) => b - a).map((y) => `<section class="card"><h2>${y}년 · ${years[y].length}번</h2><div>${years[y].map(row).join('')}</div></section>`).join('')
+    : '<section class="card"><p class="empty">아직 지난 모임이 없어요</p></section>' });
 }
 
 // ======================= 입장퀴즈 설정 (호스트) =======================
