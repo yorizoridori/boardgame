@@ -212,14 +212,29 @@ function viewJoin(step = 'form', code = '') {
       <p class="info">${(S.me?.groups || []).includes('guest') ? '<b>게스트</b>로 들어왔어요. 반가워요!' : `<b>${esc(groupLabel(S.me?.groups))}</b> 멤버로 들어왔어요.`}${S.me?.is_admin ? ' 첫 번째로 들어오셔서 <b>관리자</b>도 되었어요.' : ''}</p>
       <button class="btn primary big" data-act="go-home">홈으로 가기</button>` });
   }
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !navigator.standalone;
+  const ua = navigator.userAgent;
+  const kakao = /KAKAOTALK/i.test(ua);
+  const ios = /iPhone|iPad|iPod/.test(ua) && !navigator.standalone;
+  if ((ios || kakao) && step !== 'here') {
+    return page({ title: '', tab: false, body: `
+    <div class="col" style="gap:10px;padding-top:24px">
+      <span class="display" style="font-size:20px;color:var(--accent)">${esc(APP_NAME)}</span>
+      <h2 style="font-size:26px;line-height:1.3">${kakao ? '카톡 안에서 열렸어요' : '먼저 홈 화면에<br>추가해 주세요'}</h2>
+      <p class="muted" style="font-size:15px;line-height:1.6">${kakao ? '카톡 안에서 가입하면 나중에 다시 가입해야 해요.' : '사파리에서 가입하면 홈 화면 아이콘에서는<br>처음부터 다시 가입해야 해요.'}</p>
+    </div>
+    <section class="card"><ol style="margin:0;padding-left:20px;line-height:1.9;font-size:15px">
+      ${kakao ? `<li>${ios ? '오른쪽 아래' : '오른쪽 위'} <b>⋯ / ⋮ 메뉴</b> 누르기</li><li><b>다른 브라우저로 열기</b> 누르기</li><li>${ios ? '사파리에서' : '크롬에서'} 홈 화면에 추가하기</li>`
+        : `<li>아래쪽 <b>공유 버튼(□↑)</b> 누르기</li><li><b>홈 화면에 추가</b> 누르기</li><li>홈 화면의 <b>주황 미플 아이콘</b>으로 들어와서 가입하기</li>`}
+    </ol></section>
+    <a class="btn link" href="#/restore">이미 가입했어요 · 복구 코드로 들어가기</a>
+    <button class="btn link small" data-act="join-here">그래도 여기서 시작할래요</button>` });
+  }
   page({ title: '', tab: false, body: `
     <div class="col" style="gap:10px;padding-top:24px">
       <span class="display" style="font-size:20px;color:var(--accent)">${esc(APP_NAME)}</span>
       <h2 style="font-size:28px;line-height:1.3">처음 오셨네요.<br>뭐라고 부를까요?</h2>
       <p class="muted" style="font-size:15px;line-height:1.5">한 번만 정하면 이 폰에서는 다음부터 바로 들어와져요. 닉네임은 나중에 바꿀 수 있어요.</p>
     </div>
-    ${ios ? `<p class="info"><b>아이폰이라면</b> 공유 버튼 › 홈 화면에 추가를 먼저 하고, 홈 화면 아이콘으로 들어와서 시작해 주세요. 사파리와 홈 화면 앱은 로그인이 따로 저장돼요.</p>` : ''}
     <form id="joinForm" class="stack" style="padding:0" novalidate>
       <div class="field"><label for="jInvite">입장 암호</label><input id="jInvite" name="invite" class="input" autocomplete="off" placeholder="모임장에게 받은 암호" required></div>
       <div class="field"><label for="jNick">닉네임</label><input id="jNick" name="nickname" class="input strong" maxlength="10" placeholder="예: 미플러버" autocomplete="nickname" required><span class="muted small">최대 10자</span></div>
@@ -229,14 +244,14 @@ function viewJoin(step = 'form', code = '') {
       <p class="form-error" role="alert"></p>
       <button class="btn primary big" type="submit">시작하기</button>
     </form>
-    <a class="btn link" href="#/restore">폰을 바꿨어요 · 복구 코드로 들어가기</a>` });
+    <a class="btn link" href="#/restore">이미 가입했어요 · 복구 코드로 들어가기</a>` });
 }
 
 function viewRestore() {
   page({ title: '복구 코드로 들어가기', back: '#/', tab: false, body: `
     <form id="restoreForm" class="stack" style="padding:0" novalidate>
       <div class="field"><label for="rCode">복구 코드</label><input id="rCode" name="code" class="input strong" placeholder="DICE-0000-0000" autocomplete="off" autocapitalize="characters" required></div>
-      <p class="muted" style="line-height:1.5">코드를 잃어버렸다면 모임장에게 말해 주세요.</p>
+      <p class="muted" style="line-height:1.5">코드를 모르면 모임장에게 말해 주세요. 바로 알려 드려요.<br><b>새로 가입하지 말고</b> 코드로 들어와야 기록이 이어져요.</p>
       <p class="form-error" role="alert"></p>
       <button class="btn ink big" type="submit">기록 되찾기</button>
     </form>` });
@@ -644,7 +659,7 @@ async function viewMember(id) {
   const [pp, attCount, secret] = await Promise.all([
     sb.from('play_players').select('play_id, is_winner, play:plays(id, played_on, game:games(id,name,genres))').eq('member_id', id).then(must),
     sb.from('attendance').select('meetup_id', { count: 'exact', head: true }).eq('member_id', id).then((r) => { if (r.error) throw r.error; return r.count || 0; }),
-    self ? sb.from('member_secrets').select('recovery_code').eq('member_id', id).maybeSingle().then(must) : Promise.resolve(null),
+    (self || S.me.is_admin) ? sb.from('member_secrets').select('recovery_code').eq('member_id', id).maybeSingle().then(must) : Promise.resolve(null),
   ]);
   pp.sort((a, b) => String(b.play?.played_on).localeCompare(String(a.play?.played_on)));
   const recentIds = pp.slice(0, 150).map((x) => x.play_id);
@@ -676,6 +691,7 @@ async function viewMember(id) {
         <form id="joinGroupForm" class="col" style="gap:8px;margin-top:6px"><label for="gInv" class="small">그 모임의 입장 암호</label>
         <div class="row"><input id="gInv" name="invite" class="input grow" autocomplete="off"><button class="btn sm ink" type="submit" style="min-height:48px">추가</button></div>
         <p class="form-error" role="alert"></p></form></details>` : ''}` : ''}
+      ${!self && S.me.is_admin ? `<details><summary>복구 코드 보기 (관리자)</summary><div class="card dark" style="margin-top:6px"><span class="code">${esc(secret?.recovery_code || '-')}</span><span class="muted">${esc(mem.nickname)}님이 코드를 잃어버렸을 때 알려 주세요</span></div></details>` : ''}
     </section>
     <section class="grid3"><div class="stat"><span class="muted">출석</span><b>${attCount}회</b></div><div class="stat"><span class="muted">플레이</span><b>${plays}판</b></div><div class="stat"><span class="muted">승률</span><b>${rate}%</b></div></section>
     <section class="card"><h2>자주 한 게임</h2>
@@ -840,6 +856,7 @@ async function viewGames() {
 const ACT = {
   reload: () => location.reload(),
   'go-home': () => navigate('#/'),
+  'join-here': () => viewJoin('here'),
   copy: async (d) => { await navigator.clipboard.writeText(d.text); toast('복사했어요'); },
   rsvp: async (d) => {
     must(await sb.from('rsvps').upsert({ meetup_id: d.id, member_id: S.me.id, status: d.status, updated_at: new Date().toISOString() }, { onConflict: 'meetup_id,member_id' }));
